@@ -1,117 +1,111 @@
-# Developer Documentation Chatbot (AI Chatbot for Developer Documentation Assistance)
+# DevDocs AI
 
-## 🚀 Overview
-This project is an AI-powered chatbot designed to assist developers by answering questions about documentation. It leverages FastAPI for the backend, ChromaDB for vector storage, HuggingFace embeddings for semantic search, and Ollama for LLM-based responses. The system is optimized for fast, efficient, and contextually relevant answers based solely on your provided documentation.
+Ask questions about your own documentation and get answers that cite the exact page or section.
+Everything runs locally: search models on ONNX, the language model on [Ollama](https://ollama.com).
+No API keys, and no documents leave your machine.
 
-## ✨ Features
-- **Semantic Search**: Uses state-of-the-art embeddings (BAAI/bge-small-en-v1.5) for document retrieval.
-- **LLM-Powered Answers**: Utilizes Ollama (llama3.2:1b) for generating concise, context-aware answers.
-- **ChromaDB Integration**: Stores and retrieves document vectors for efficient similarity search.
-- **Performance Optimizations**: Multiple optimizations for fast response times and low resource usage.
-- **REST API**: Exposes endpoints for querying, health checks, debugging, and performance testing.
-- **Easy Deployment**: Run locally with Uvicorn and expose via ngrok for webhook integrations.
+![A question answered with a cited PDF page](docs/screenshot.png)
 
-## 🏗️ Architecture
+## Features
+
+- **OCR for pictures and scans**: reads scanned PDFs, screenshots and photos of code. Only pages with little text and a large picture are processed, in parallel, and results are cached.
+- **Hybrid search**: embeddings (ChromaDB) and BM25 keyword search, merged with reciprocal rank fusion, then reordered by a cross-encoder.
+- **Checkable answers**: inline citations open the source passage, with its PDF page or heading, and can show the original page next to the answer.
+- **Refuses off-topic questions**: if nothing relevant is found, it says so without calling the language model.
+- **Follow-up questions**: "what is beta1 in it?" is rewritten into a standalone search using the conversation.
+- **Live document management**: upload PDF, Word, PowerPoint, images, Markdown, HTML, text or code, and choose which documents to search. Content hashes skip unchanged files and replace edited ones.
+- **Streaming web UI** with saved conversations, Markdown export, answer feedback and usage stats.
+- **Benchmark and tests**: labelled retrieval questions, and an offline test suite run in CI.
+
+![Code recovered from a picture on a slide, beside the original page](docs/ocr.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  Q[Question] --> R[Rewrite follow-up]
+  R --> D[Embedding search]
+  R --> B[BM25 search]
+  D --> F[Rank fusion]
+  B --> F
+  F --> C[Cross-encoder rerank]
+  C --> G{Relevant?}
+  G -- no --> N[Say not found]
+  G -- yes --> L[LLM answer with citations]
 ```
-User Query → FastAPI → ChromaDB (Vector Search) → LLM (Ollama) → Response
-```
-- **FastAPI**: Handles HTTP requests and API endpoints.
-- **ChromaDB**: Stores vectorized documentation for semantic search.
-- **HuggingFace Embeddings**: Converts text to vectors for similarity search.
-- **Ollama LLM**: Generates answers based on retrieved context.
 
-## ⚙️ Setup Instructions
+## Retrieval benchmark
 
-### 1. Clone the Repository
+34 hand-labelled questions over the two sample PDFs (90 pages, 100 unique chunks), measured on a 16-thread CPU:
+
+| Strategy | Hit@1 | Hit@3 | Hit@5 | MRR@5 | Median latency |
+|---|---|---|---|---|---|
+| BM25 | 0.676 | 0.882 | 0.912 | 0.771 | 3 ms |
+| Embeddings only | 0.765 | 0.824 | 0.912 | 0.812 | 14 ms |
+| Hybrid | 0.706 | 0.941 | 0.941 | 0.804 | 16 ms |
+| **Hybrid + rerank** (default) | **0.882** | **0.971** | **1.000** | **0.929** | 875 ms |
+
+A second set has 16 questions whose answers appear only inside pictures. It counts a hit only when the
+answer text itself reaches the prompt:
+
+| | Without OCR | With OCR |
+|---|---|---|
+| Answers found | 0 / 16 | **12 / 16** |
+
+The relevance gate accepts all 50 answerable questions and rejects 10 of 10 off-topic ones.
+
+This is a small set, and the relevance threshold was chosen using the first question set, so treat the
+numbers as a comparison between strategies rather than a general accuracy claim. They measure
+retrieval, not the wording of answers. Reproduce with `python -m eval.run_eval`.
+
+## Run it
+
+Requires Python 3.12 and Ollama.
+
 ```bash
-git clone <repo-url>
-cd AI_chatbot_for_developer_documentation_assistance
-```
-
-### 2. Set Up Python Environment
-It's recommended to use a virtual environment:
-```bash
+ollama pull qwen2.5:3b
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-### 3. Install Dependencies
-```bash
+venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+uvicorn main:app
 ```
-*If `requirements.txt` is missing, install the following main packages:*
-- fastapi
-- uvicorn
-- python-dotenv
-- llama-index
-- chromadb
-- huggingface_hub
 
-### 4. Prepare Model Cache and Storage
-- Ensure the `model_cache/` and `storage/` directories exist.
-- Place your documentation files in the appropriate location and index them as needed (see below).
+Open http://localhost:8000. The first start downloads the search models and indexes
+`documentation/` in the background. OCR takes a few seconds per picture page, so the sample slides
+need about four minutes the first time. Set `DEVDOCS_OCR=false` to skip it.
+After changing files in that folder, run `python -m devdocs.ingest` with the server stopped.
 
-### 5. Environment Variables
-Create a `.env` file if you need to set environment variables (optional).
+With Docker, and Ollama running on the host: `docker compose up --build`. On Linux, Ollama must also
+listen on an address containers can reach (`OLLAMA_HOST`).
 
-### 6. Start the FastAPI Server
+Settings are `DEVDOCS_*` environment variables; see `.env.example` and `devdocs/config.py`.
+
+There is no login: anyone who can reach the server can read all documents and conversations.
+`DEVDOCS_READ_ONLY=true` blocks uploads and deletions but not reading, so add authentication before
+exposing it publicly.
+
+## API
+
+Interactive docs are at `/docs`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/chat` | Streamed answer (Server-Sent Events) |
+| `GET /query/?question=` | Plain JSON answer, for webhooks |
+| `GET /api/search?q=&mode=` | Retrieval only: `bm25`, `dense`, `hybrid` or `rerank` |
+| `GET`, `POST /api/documents`, `DELETE /api/documents/{name}` | Manage documents |
+| `GET /api/page?document=&page=` | PDF page or image as PNG |
+| `GET /api/conversations`, `GET`, `DELETE /api/conversations/{id}`, `GET .../export` | Chat history |
+| `POST /api/turns/{id}/feedback`, `GET /api/stats` | Feedback and usage |
+| `GET /health` | Status, without running the model |
+
+## Development
+
 ```bash
-uvicorn main:app --reload
+pip install -r requirements-dev.txt
+pytest
+ruff check .
 ```
 
-### 7. (Optional) Expose Locally with ngrok
-To make your API accessible externally (e.g., for webhooks):
-```bash
-ngrok http 8000
-```
-
-## 🧑‍💻 Usage
-
-### API Endpoints
-- `GET /` — Root endpoint, returns status and info.
-- `GET /query/?question=...` — Query the documentation with a question.
-- `GET /health` — Health check for the system.
-- `GET /quick_test/` — Runs a set of test queries for performance benchmarking.
-- `GET /debug/` — Returns debug info about storage and ChromaDB collections.
-
-#### Example Query
-```bash
-curl "http://localhost:8000/query/?question=What%20is%20this%20documentation%20about?"
-```
-
-#### Example Response
-```json
-{
-  "response": "This documentation covers ...",
-  "question": "What is this documentation about?",
-  "sources_used": 2,
-  "query_time_seconds": 0.45,
-  "note": "Response based only on provided documentation"
-}
-```
-
-## ⚡ Performance Optimizations
-- **Reduced Embedding Batch Size**: Faster individual queries.
-- **Shorter LLM Timeouts**: Quicker error handling and response.
-- **Limited Response Length**: Faster LLM inference.
-- **Smaller Chunks & Overlap**: Optimized for retrieval speed.
-- **Aggressive Query Engine Settings**: Lower `similarity_top_k`, compact response mode, no post-processing.
-- **Prompt Simplification**: Minimal prompt for faster LLM response.
-- **Startup Warmup**: Loads models into memory at server start.
-
-## 🛠️ Troubleshooting & Debugging
-- Use `/debug/` to inspect storage and ChromaDB collections.
-- Use `/health` to check if the system is healthy and models are loaded.
-- Check server logs for detailed error messages.
-- If ChromaDB errors occur, ensure the `storage/` directory is present and collections are properly indexed.
-
-## 🤝 Contributing
-1. Fork the repository.
-2. Create a new branch for your feature or bugfix.
-3. Make your changes and add tests if applicable.
-4. Submit a pull request with a clear description of your changes.
-
----
-
-**Contact:** For questions or support, open an issue or contact the maintainer. 
-# DevDocs-AI
+Tests use fake models, so they need neither downloads nor Ollama. The first version of the project is
+kept in `legacy/`.
