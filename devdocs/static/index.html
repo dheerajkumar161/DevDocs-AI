@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevDocs AI</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>DevDocs AI</h1>
+    <button id="new-chat" class="primary">New chat</button>
+    <section>
+      <h2>Documents</h2>
+      <p class="hint">Untick a document to leave it out of answers.</p>
+      <ul id="documents"></ul>
+      <label id="upload" tabindex="0">Add files
+        <input id="files" type="file" multiple hidden
+          accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.bmp,.tiff,.md,.markdown,.html,.htm,.txt,.rst,.py,.js,.ts,.java,.go,.json,.yaml,.yml,.toml">
+      </label>
+      <p id="upload-status" role="status"></p>
+    </section>
+    <section>
+      <h2>History</h2>
+      <ul id="conversations"></ul>
+    </section>
+    <footer id="stats"></footer>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" aria-label="Toggle sidebar">Menu</button>
+      <span id="health">Connecting…</span>
+      <a id="export" hidden download>Export chat</a>
+    </header>
+    <div id="messages" aria-live="polite"></div>
+    <form id="ask">
+      <textarea id="question" rows="1" maxlength="2000" placeholder="Ask about your documentation"
+        aria-label="Question"></textarea>
+      <button class="primary" id="send">Ask</button>
+    </form>
+  </main>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

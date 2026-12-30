@@ -1,0 +1,67 @@
+{
+  "questions": 34,
+  "chunks": {
+    "ocr": 100,
+    "no_ocr": 69
+  },
+  "modes": {
+    "bm25": {
+      "hit@1": 0.676,
+      "hit@3": 0.882,
+      "hit@5": 0.912,
+      "mrr@5": 0.771,
+      "median_ms": 3.0
+    },
+    "dense": {
+      "hit@1": 0.765,
+      "hit@3": 0.824,
+      "hit@5": 0.912,
+      "mrr@5": 0.812,
+      "median_ms": 13.7
+    },
+    "hybrid": {
+      "hit@1": 0.706,
+      "hit@3": 0.941,
+      "hit@5": 0.941,
+      "mrr@5": 0.804,
+      "median_ms": 15.5
+    },
+    "rerank": {
+      "hit@1": 0.882,
+      "hit@3": 0.971,
+      "hit@5": 1.0,
+      "mrr@5": 0.929,
+      "median_ms": 875.2
+    }
+  },
+  "rerank_without_ocr": {
+    "hit@1": 0.882,
+    "hit@3": 0.941,
+    "hit@5": 1.0,
+    "mrr@5": 0.926,
+    "median_ms": 501.7
+  },
+  "answers_inside_pictures": {
+    "ocr": "12/16",
+    "no_ocr": "0/16"
+  },
+  "relevance_gate": {
+    "threshold": -8.0,
+    "answerable_accepted": "50/50",
+    "unanswerable_rejected": "10/10",
+    "lowest_answerable_scores": [
+      -4.06,
+      -1.64,
+      -1.19,
+      -1.14,
+      -1.03
+    ],
+    "highest_unanswerable_scores": [
+      -10.26,
+      -10.47,
+      -10.66,
+      -10.67,
+      -10.71
+    ]
+  }
+}

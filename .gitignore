@@ -1,28 +1,24 @@
-cat > .gitignore << 'EOF'
-# Virtual environments
-dev-docs-chatbot/
+# Environments and secrets
 venv/
+.venv/
 env/
-__pycache__/
+dev-docs-chatbot/
+.env
 
-# Model cache and large files
+# Generated locally
+data/
+storage/
 model_cache/
-*.safetensors
-*.pyd
-*.dll
-*.lib
-*.so
 
 # Python
-*.pyc
-*.pyo
+__pycache__/
+*.py[cod]
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
 
-# IDE
+# IDE / OS
 .vscode/
 .idea/
-
-# OS
 .DS_Store
 Thumbs.db
-EOF
